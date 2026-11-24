@@ -81,6 +81,7 @@ T0 = D0 / cos(alpha0);
 Pi0 = T0 / T_max;
 
 % 5. Vetores de equilibrio completos
+%x = [u v w p q r phi theta psi pN pE h]'
 Xe = [u0; 0; w0; 0; 0; 0; 0; theta0; 0; 0; 0; -H0];
 Ue = [Pi0; de0; 0; 0];
 
