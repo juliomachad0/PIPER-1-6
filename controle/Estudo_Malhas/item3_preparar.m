@@ -1,5 +1,5 @@
 %% item3_preparar.m - Prepara o workspace para o Simulink (Item 3)
-matrizes_14; % Roda trim_analitico e cria A, B, C, D, Xe e Ue
+matrizes_malhas; % Roda trim_analitico e cria A, B, C, D, Xe e Ue
 
 % Adiciona a pasta onde esta a sfunction_piper.m
 %addpath(fullfile(pwd, 'modelos', 'Não Linear'));

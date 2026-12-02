@@ -1,5 +1,5 @@
 %% item4_preparar.m - Prepara o workspace para o Simulink (Item 4)
-matrizes_14; % Roda trim_analitico_14 e cria A, B, C, D, Xe e Ue
+matrizes_malhas; % Roda trim_analitico_14 e cria A, B, C, D, Xe e Ue
 
 % Agrupar parametros para a S-Function nao linear (sfunction_piper)
 par_gen.S = S; par_gen.b = b; par_gen.c = c; par_gen.m = m;

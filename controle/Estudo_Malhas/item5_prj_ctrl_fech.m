@@ -22,57 +22,71 @@ damp(A_long)
 disp('=== AUTOVALORES LATERO-DIRECIONAIS (MALHA ABERTA) ===');
 damp(A_lat)
 
-%% 2. PROJETO DO CONTROLADOR LONGITUDINAL
+%% 2. PROJETO DO CONTROLADOR LONGITUDINAL (COM VERIFICACAO DE ESTABILIDADE)
 s = tf('s');
 G_long = ss(A_long, B_long, eye(5), zeros(5,2));
 
-% 2.1 SAS de Arfagem (CM_de < 0 -> ganho negativo no sum +- para amortecer q)
-Kq = -0.10;
-K_sas_long = [0, 0, Kq, 0, 0;
-    0, 0, 0,  0, 0];
+% 2.1 SAS de Arfagem
+% Kq positivo para o bloco Gain do Simulink (que entra no '-' do Sum).
+% No feedback() do MATLAB, usamos -Kq pois B_long(3,2) = M_de < 0.
+Kq = 0.05;
+K_sas_long = [0, 0, -Kq, 0, 0;
+    0, 0,  0,  0, 0];
 G_long_sas = feedback(G_long, K_sas_long);
 
-% 2.2 Arfagem (theta_ref -> delta_e): planta negativa, ganhos negativos no sum +-
+% 2.2 Malha de Arfagem (theta_ref -> delta_e):
+% Como G_theta tem ganho negativo e o Sum faz (ref - y), ganhos Kp, Ki negativos
+% fecham malha negativa estavel.
 G_theta = tf(G_long_sas(4, 2));
-C_theta = pidtune(G_theta, 'PI', 2.0);
+C_theta = pid(-0.35, -0.25, 0, 20);
 T_theta = feedback(C_theta * G_theta, 1);
 
-% 2.3 Altitude em cascata (H_ref -> theta_ref): agora T_theta > 0, ganhos positivos
+% 2.3 Malha de Altitude em cascata (H_ref -> theta_ref):
+% H = -zn -> como theta_ref positivo aumenta H, usamos ganhos positivos (C_alt > 0).
 G_H_de = tf(-G_long_sas(5, 2));
 G_H = minreal(T_theta * (G_H_de / G_theta));
-C_alt = pidtune(G_H, 'PI', 0.4);
+C_alt = pid(0.015, 0.002, 0, 20);
 T_alt = feedback(C_alt * G_H, 1);
 
-% 2.4 Velocidade em paralelo (VT_ref -> Pi): planta positiva, ganhos positivos
+% 2.4 Malha de Velocidade em paralelo (VT_ref -> Pi):
+% B_long(1,1) > 0 -> ganhos positivos no Sum (VT_ref - VT).
 G_vel = tf(G_long_sas(1, 1));
-C_vel = pidtune(G_vel, 'PI', 0.5);
+C_vel = pid(0.02, 0.005, 0, 20);
 T_vel = feedback(C_vel * G_vel, 1);
 
-%% 3. PROJETO DO CONTROLADOR LATERO-DIRECIONAL
+%% 3. PROJETO DO CONTROLADOR LATERO-DIRECIONAL (COM VERIFICACAO DE ESTABILIDADE)
 G_lat = ss(A_lat, B_lat, eye(5), zeros(5,2));
 
-% 3.1 SAS de Rolamento (CL_da < 0 -> ganho negativo) + Yaw Damper (CN_dr > 0 -> Kr positivo)
-Kp_sas = -0.119;
+% 3.1 SAS de Rolamento + Yaw Damper com Washout
+% Kp_sas positivo para o Simulink; no feedback() usamos -Kp_sas pois B_lat(2,1) = L_da < 0.
+Kp_sas = 0.05;
 Kr = 0.15;
 G_washout = s / (s + 1);
 
-K_sas_lat = [0, Kp_sas, 0,              0, 0;
-    0, 0,      Kr * G_washout, 0, 0];
+K_sas_lat = [0, -Kp_sas, 0,              0, 0;
+    0,  0,      Kr * G_washout, 0, 0];
 G_lat_sas = feedback(G_lat, K_sas_lat);
 
-% 3.2 Rolamento (phi_ref -> delta_a): planta negativa, ganhos negativos no sum +-
+% 3.2 Malha de Rolamento (phi_ref -> delta_a):
+% B_lat(2,1) < 0 -> ganhos Kp, Ki negativos no Sum (phi_ref - phi).
 G_phi = tf(G_lat_sas(4, 1));
-C_phi = pidtune(G_phi, 'PI', 2.5);
+C_phi = pid(-0.15, -0.05, 0, 20);
 T_phi = feedback(C_phi * G_phi, 1);
 
-% 3.3 Guinada / Heading em cascata (psi_ref -> phi_ref): agora T_phi > 0, ganho positivo
+% 3.3 Malha de Guinada / Heading em cascata (psi_ref -> phi_ref):
 G_psi_da = tf(G_lat_sas(5, 1));
 G_psi = minreal(T_phi * (G_psi_da / G_phi));
-C_psi = pidtune(G_psi, 'P', 0.35);
+C_psi = pid(0.25, 0, 0, 20);
 T_psi = feedback(C_psi * G_psi, 1);
 
-%% 4. VERIFICACAO DOS POLOS EM MALHA FECHADA
-disp('=== POLOS DE MALHA FECHADA (TODOS DEVEM TER PARTE REAL NEGATIVA) ===');
-eig(T_alt)
-eig(T_vel)
-eig(T_psi)
+%% 4. VERIFICACAO EXPLICITA DE TODOS OS POLOS (DEVEM TER PARTE REAL < 0)
+polos_long = [pole(T_theta); pole(T_alt); pole(T_vel)];
+polos_lat  = [pole(T_phi); pole(T_psi)];
+
+disp('=== POLOS LONGITUDINAIS EM MALHA FECHADA ===');
+disp(polos_long);
+fprintf('Maior parte real longitudinal: %+.4f\n', max(real(polos_long)));
+
+disp('=== POLOS LATERO-DIRECIONAIS EM MALHA FECHADA ===');
+disp(polos_lat);
+fprintf('Maior parte real latero-direcional: %+.4f\n', max(real(polos_lat)));
