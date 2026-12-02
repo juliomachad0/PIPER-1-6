@@ -1,5 +1,5 @@
 %% trim_linear_matlab.m - Trim e Linearizacao via funcoes do MATLAB (VT0 = 15 m/s, H0 = 100 m)
-clear; clc;
+% clear; clc; % Comentado para nao apagar variaveis do workspace (ex: modo_item3, superficie_item4)
 
 addpath(fullfile(pwd, 'modelos', 'Não Linear'));
 %load('Sato_longitudinal_Piper_1_6.mat'); % Carrega par_gen, par_aero, par_prop

@@ -1,165 +1,159 @@
-%% item5_projeto_controle.m - Analise de Autovalores e Projeto via Margens (Item 5)
+%% item5_projeto_controle.m - Projeto das malhas de controle (Item 5)
+% Metodologia: dissertacao do Marcelo H. Santos, Cap. 4
+%  - SAS (Kq, Kp_sas, Kr): lugar geometrico das raizes (LGR) para atingir especificacoes de polos
+%  - Controladores PI (theta, VT, H, phi): PID Tuner (pidtune) com banda/margem de fase alvo
+%  - Guinada: phi_ref = u0/(g*tau_psi) * (psi_ref - psi)  (Eq. 4.21)
+% Convencao (igual Fig. 4.1/4.9 do Marcelo e somadores |+- do Simulink):
+%  delta_e = u_theta - Kq*q ; delta_a = u_phi - Kp_sas*p ; delta_r = 0 - Kr*Gw*r
+
+%% 0. ESPECIFICACOES DE PROJETO (MIL-F-8785C Classe I, Cat. C, Nivel 1 - Marcelo Cap. 4)
+zeta_sp_alvo   = 0.70;   % Amortecimento alvo do periodo curto com SAS de arfagem (Fig. 4.2)
+polo_roll_alvo = -15;    % Polo alvo do rolamento puro com SAS de rolamento [1/s] (Fig. 4.10)
+zeta_dr_alvo   = 0.707;  % Amortecimento alvo do dutch roll com yaw damper (Fig. 4.11)
+tau_w          = 1.0;    % Constante de tempo do filtro washout [s] (Eq. 4.10, faixa 0.5-1 s)
+% Malhas PI (PID Tuner): frequencia de cruzamento [rad/s] e margem de fase [deg]
+% (valores obtidos das malhas do Marcelo: margin() aplicado aos ganhos que ele publicou)
+wc_theta = 1.88;  PM_theta = 59;   % Arfagem    theta_ref -> delta_e (Sec. 4.1.1)
+wc_vel   = 0.673; PM_vel   = 60;   % Velocidade VT_ref -> delta_T     (Sec. 4.1.2)
+wc_alt   = 0.396; PM_alt   = 55;   % Altitude   H_ref -> theta_ref     (Sec. 4.1.3)
+wc_phi   = 1.394; PM_phi   = 72;   % Rolamento  phi_ref -> delta_a     (Sec. 4.2.2)
+ts_psi   = 32.5;                   % Tempo de acomodacao desejado da guinada [s] (Sec. 4.2.3)
+
+%% 1. PLANTA E ANALISE DE ESTABILIDADE EM MALHA ABERTA
 matrizes_malhas; % Carrega A_long, B_long, C_long, D_long, A_lat, B_lat, C_lat, D_lat, Xe, Ue
 par_aero_prop_constructor; % Constroi par_gen, par_aero, par_prop a partir do workspace
 
 Ye_long = [VT0; alpha0; 0; theta0; H0];
+s = tf('s');
+g = 9.80665;
 
-%% 1. ANALISE DE ESTABILIDADE EM MALHA ABERTA
 disp('=== AUTOVALORES LONGITUDINAIS (MALHA ABERTA) ===');
 damp(A_long)
 disp('=== AUTOVALORES LATERO-DIRECIONAIS (MALHA ABERTA) ===');
 damp(A_lat)
 
-%% 2. PROJETO LONGITUDINAL VIA FUNCAO MARGIN
-s = tf('s');
-% Saidas fisicas longitudinais: [u; w; q; theta; h] (h = -zn -> C_long(5,5) = -1)
-C_long_fis = eye(5);
-C_long_fis(5,5) = -1;
-G_long = ss(A_long, B_long, C_long_fis, zeros(5,2));
+%% 2. PROJETO LONGITUDINAL
+% Saidas: [VT; alpha; q; theta; H] | Entradas: [Pi; de]
+G_long = ss(A_long, B_long, C_long, D_long);
 
-% 2.1 SAS de Arfagem (q -> delta_e): avalia margem de fase da realimentacao de q
-G_q_de = tf(G_long(3, 2));
-Kq = sintonizar_ganho_por_margem(G_q_de, 0.05, 60, false);
-% No Simulink, Kq entra no '-' do Sum; no feedback() do MATLAB, B_long(3,2) < 0 exige -Kq
-G_long_sas = feedback(G_long, [0, 0, -Kq, 0, 0; 0, 0, 0, 0, 0]);
+% 2.1 SAS de Arfagem (q -> de): LGR para zeta_sp_alvo
+Kq = ganho_lgr(G_long(3, 2), 'zeta', zeta_sp_alvo);
+G_long_sas = feedback(G_long, [0 0 0 0 0; 0 0 Kq 0 0]);
 
-% 2.2 Controle de Arfagem (theta_ref -> delta_e): PI calculado a partir de margin
-G_theta = tf(G_long_sas(4, 2));
-[Gm_th, Pm_th, ~, Wcg_th] = margin(G_theta);
-if ~isfinite(Wcg_th) || Wcg_th <= 0
-    Wcg_th = 2.0;
-end
-% Sinal negativo pois G_theta tem ganho negativo e o Sum faz (theta_ref - theta)
-sinal_th = sign(dcgain(G_theta));
-if sinal_th == 0, sinal_th = -1; end
-Kp_th_base = sinal_th * 0.45 * Gm_th;
-if ~isfinite(Kp_th_base) || abs(Kp_th_base) < 1e-4
-    Kp_th_base = sinal_th * 0.3;
-end
-Ki_th_base = Kp_th_base * (Wcg_th / 3.0);
-[C_theta, T_theta] = refinar_pi_por_margem(G_theta, Kp_th_base, Ki_th_base, 50);
+% 2.2 Arfagem (theta_ref -> de): PID Tuner
+G_theta = G_long_sas(4, 2);
+C_theta = pidtune(G_theta, 'PI', wc_theta, pidtuneOptions('PhaseMargin', PM_theta));
+G_long_th = feedback(G_long_sas * blkdiag(1, C_theta), [0 0 0 0 0; 0 0 0 1 0]);
 
-% 2.3 Controle de Altitude em cascata (H_ref -> theta_ref): PI via margin
-G_H_de = tf(G_long_sas(5, 2)); % Ja com sinal de altitude h = -zn
-G_H = minreal(T_theta * (G_H_de / G_theta));
-[~, ~, ~, Wcg_H] = margin(G_H);
-if ~isfinite(Wcg_H) || Wcg_H <= 0
-    Wcg_H = 0.5;
-end
-sinal_H = sign(dcgain(G_H));
-if sinal_H == 0, sinal_H = 1; end
-Kp_H_base = sinal_H * 0.02;
-Ki_H_base = Kp_H_base * (Wcg_H / 5.0);
-[C_alt, T_alt] = refinar_pi_por_margem(G_H, Kp_H_base, Ki_H_base, 55);
+% 2.3 Velocidade (VT_ref -> Pi) e Altitude (H_ref -> theta_ref) em paralelo
+G_vel = G_long_th(1, 1);
+C_vel = pidtune(G_vel, 'PI', wc_vel, pidtuneOptions('PhaseMargin', PM_vel));
 
-% 2.4 Controle de Velocidade em paralelo (VT_ref -> Pi): PI via margin
-G_vel = tf(G_long_sas(1, 1));
-[~, ~, ~, Wcg_v] = margin(G_vel);
-if ~isfinite(Wcg_v) || Wcg_v <= 0
-    Wcg_v = 0.6;
-end
-sinal_v = sign(dcgain(G_vel));
-if sinal_v == 0, sinal_v = 1; end
-Kp_v_base = sinal_v * 0.03;
-Ki_v_base = Kp_v_base * (Wcg_v / 4.0);
-[C_vel, T_vel] = refinar_pi_por_margem(G_vel, Kp_v_base, Ki_v_base, 55);
+G_H = G_long_th(5, 2);
+C_alt = pidtune(G_H, 'PI', wc_alt, pidtuneOptions('PhaseMargin', PM_alt));
 
-%% 3. PROJETO LATERO-DIRECIONAL VIA FUNCAO MARGIN
-G_lat = ss(A_lat, B_lat, eye(5), zeros(5,2));
+G_long_cl = feedback(G_long_th * blkdiag(C_vel, C_alt), [1 0 0 0 0; 0 0 0 0 1]);
 
-% 3.1 SAS de Rolamento (p -> delta_a) + Yaw Damper com Washout (r -> delta_r)
-G_p_da = tf(G_lat(2, 1));
-Kp_sas = sintonizar_ganho_por_margem(G_p_da, 0.05, 60, false);
+%% 3. PROJETO LATERO-DIRECIONAL
+% Saidas: [beta; p; r; phi; psi] | Entradas: [da; dr]
+G_lat = ss(A_lat, B_lat, C_lat, D_lat);
 
-Kr = 0.15;
-G_washout = s / (s + 1);
-G_lat_sas = feedback(G_lat, [0, -Kp_sas, 0, 0, 0; 0, 0, Kr * G_washout, 0, 0]);
+% 3.1 SAS de Rolamento (p -> da) + Yaw Damper com Washout (r -> dr)
+Kp_sas = ganho_lgr(G_lat(2, 1), 'polo_real', polo_roll_alvo);
+G_lat_p = feedback(G_lat, [0 Kp_sas 0 0 0; 0 0 0 0 0]);
 
-% 3.2 Controle de Rolamento (phi_ref -> delta_a): PI via margin
-G_phi = tf(G_lat_sas(4, 1));
-[~, ~, ~, Wcg_phi] = margin(G_phi);
-if ~isfinite(Wcg_phi) || Wcg_phi <= 0
-    Wcg_phi = 2.0;
-end
-sinal_phi = sign(dcgain(G_phi));
-if sinal_phi == 0, sinal_phi = -1; end
-Kp_phi_base = sinal_phi * 0.2;
-Ki_phi_base = Kp_phi_base * (Wcg_phi / 4.0);
-[C_phi, T_phi] = refinar_pi_por_margem(G_phi, Kp_phi_base, Ki_phi_base, 55);
+Gw = tau_w * s / (tau_w * s + 1);
+Kr = ganho_lgr(minreal(Gw * G_lat_p(3, 2)), 'zeta', zeta_dr_alvo);
+G_lat_sas = feedback(G_lat, [0 Kp_sas 0 0 0; 0 0 Kr * Gw 0 0]);
 
-% 3.3 Controle de Guinada / Heading em cascata (psi_ref -> phi_ref): ganho P via margin
-G_psi_da = tf(G_lat_sas(5, 1));
-G_psi = minreal(T_phi * (G_psi_da / G_phi));
-sinal_psi = sign(dcgain(G_psi));
-if sinal_psi == 0, sinal_psi = 1; end
-C_psi = sinal_psi * sintonizar_ganho_por_margem(sinal_psi * G_psi, 0.25, 60, true);
-T_psi = feedback(C_psi * G_psi, 1);
+% 3.2 Rolamento (phi_ref -> da): PID Tuner
+G_phi = G_lat_sas(4, 1);
+C_phi = pidtune(G_phi, 'PI', wc_phi, pidtuneOptions('PhaseMargin', PM_phi));
+G_lat_phi = feedback(G_lat_sas * blkdiag(C_phi, 1), [0 0 0 1 0; 0 0 0 0 0]);
 
-%% 4. RESUMO DE MARGENS E VERIFICACAO DE POLOS EM MALHA FECHADA
+% 3.3 Guinada / Heading em cascata (psi_ref -> phi_ref): Eq. 4.21 (ts ~ 4*tau_psi)
+u0 = Xe(1);
+tau_psi = ts_psi / 4;
+C_psi = u0 / (g * tau_psi);
+G_lat_cl = feedback(G_lat_phi * blkdiag(C_psi, 1), [0 0 0 0 1; 0 0 0 0 0]);
+
+%% 4. RESUMO DE GANHOS, MARGENS E POLOS EM MALHA FECHADA
+fprintf('\n--- GANHOS CALCULADOS ---\n');
+fprintf('Kq = %.4f | Kp_sas = %.4f | Kr = %.4f\n', Kq, Kp_sas, Kr);
+fprintf('C_theta: Kp = %+.5f, Ki = %+.5f\n', C_theta.Kp, C_theta.Ki);
+fprintf('C_vel  : Kp = %+.5f, Ki = %+.5f\n', C_vel.Kp, C_vel.Ki);
+fprintf('C_alt  : Kp = %+.5f, Ki = %+.5f\n', C_alt.Kp, C_alt.Ki);
+fprintf('C_phi  : Kp = %+.5f, Ki = %+.5f\n', C_phi.Kp, C_phi.Ki);
+fprintf('C_psi  : K  = %+.5f (tau_psi = %.3f s)\n', C_psi, tau_psi);
+
 [gm_th, pm_th] = margin(C_theta * G_theta);
-[gm_al, pm_al] = margin(C_alt * G_H);
 [gm_vl, pm_vl] = margin(C_vel * G_vel);
+[gm_al, pm_al] = margin(C_alt * G_H);
 [gm_ph, pm_ph] = margin(C_phi * G_phi);
-[gm_ps, pm_ps] = margin(C_psi * G_psi);
+[gm_ps, pm_ps] = margin(C_psi * G_lat_phi(5, 1));
 
 fprintf('\n--- MARGENS DE ESTABILIDADE (MARGIN) ---\n');
 fprintf('Pitch (theta) : GM = %.2f (%.1f dB) | PM = %.1f deg\n', gm_th, 20*log10(max(gm_th,eps)), pm_th);
-fprintf('Altitude (H)  : GM = %.2f (%.1f dB) | PM = %.1f deg\n', gm_al, 20*log10(max(gm_al,eps)), pm_al);
 fprintf('Velocidade VT : GM = %.2f (%.1f dB) | PM = %.1f deg\n', gm_vl, 20*log10(max(gm_vl,eps)), pm_vl);
+fprintf('Altitude (H)  : GM = %.2f (%.1f dB) | PM = %.1f deg\n', gm_al, 20*log10(max(gm_al,eps)), pm_al);
 fprintf('Roll (phi)    : GM = %.2f (%.1f dB) | PM = %.1f deg\n', gm_ph, 20*log10(max(gm_ph,eps)), pm_ph);
 fprintf('Heading (psi) : GM = %.2f (%.1f dB) | PM = %.1f deg\n', gm_ps, 20*log10(max(gm_ps,eps)), pm_ps);
 
-polos_long = [pole(T_theta); pole(T_alt); pole(T_vel)];
-polos_lat  = [pole(T_phi); pole(T_psi)];
+disp('=== POLOS LONGITUDINAIS SAS (G_long_sas) ===');
+damp(G_long_sas)
+disp('=== POLOS LONGITUDINAIS EM MALHA FECHADA (G_long_cl) ===');
+damp(G_long_cl)
+fprintf('Maior parte real longitudinal: %+.4f\n', max(real(pole(G_long_cl))));
 
-disp('=== POLOS LONGITUDINAIS EM MALHA FECHADA ===');
-disp(polos_long);
-fprintf('Maior parte real longitudinal: %+.4f\n', max(real(polos_long)));
+disp('=== POLOS LATERO-DIRECIONAIS SAS (G_lat_sas) ===');
+damp(G_lat_sas)
+disp('=== POLOS LATERO-DIRECIONAIS EM MALHA FECHADA (G_lat_cl) ===');
+damp(G_lat_cl)
+fprintf('Maior parte real latero-direcional: %+.4f\n', max(real(pole(G_lat_cl))));
 
-disp('=== POLOS LATERO-DIRECIONAIS EM MALHA FECHADA ===');
-disp(polos_lat);
-fprintf('Maior parte real latero-direcional: %+.4f\n', max(real(polos_lat)));
+%% FUNCAO LOCAL: SINTONIA DE GANHO VIA LGR (CONVENCAO feedback(L, K))
+function K = ganho_lgr(L, criterio, alvo)
+    % Busca apenas K > 0 (ramo classico do rlocus com feedback negativo, convencao do Marcelo)
+    Kg = logspace(-4, 1, 4000);
+    e = arrayfun(@(k) err_lgr(L, k, criterio, alvo), Kg);
 
-%% FUNCOES AUXILIARES DE SINTONIA BASEADAS EM MARGIN
-function k_out = sintonizar_ganho_por_margem(G_planta, k_ini, pm_alvo, exigir_estabilidade_mf)
-    k_try = k_ini;
-    sinal_g = sign(dcgain(G_planta));
-    if sinal_g == 0, sinal_g = 1; end
-    for iter = 1:30
-        [~, pm] = margin(k_try * G_planta);
-        T_mf = feedback(k_try * G_planta, 1);
-        estavel = all(real(pole(T_mf)) < -1e-4);
-        if isnan(pm), pm = 0; end
-        if exigir_estabilidade_mf
-            if estavel && pm >= pm_alvo
-                break;
+    raizes = [];
+    for i = 1:(numel(Kg) - 1)
+        if isfinite(e(i)) && isfinite(e(i+1)) && (e(i) * e(i+1) <= 0)
+            try
+                kr = fzero(@(k) err_lgr(L, k, criterio, alvo), [Kg(i), Kg(i+1)]);
+                if isfinite(kr)
+                    raizes(end+1) = kr; %#ok<AGROW>
+                end
+            catch
             end
-            k_try = k_try * 0.85;
-        else
-            if pm >= pm_alvo && (k_try * sinal_g > 0)
-                break;
-            end
-            k_try = k_try * 0.9;
         end
     end
-    k_out = k_try;
+
+    if isempty(raizes)
+        error('ganho_lgr: especificacao %s = %g inatingivel com K > 0 (verifique a convencao de sinal da superficie)', criterio, alvo);
+    end
+
+    [~, idx] = min(abs(raizes));
+    K = raizes(idx);
 end
 
-function [C_pi, T_mf] = refinar_pi_por_margem(G_planta, kp_ini, ki_ini, pm_alvo)
-    s = tf('s');
-    kp = kp_ini;
-    ki = ki_ini;
-    for iter = 1:35
-        C_pi = kp + ki / s;
-        [~, pm] = margin(C_pi * G_planta);
-        T_mf = feedback(C_pi * G_planta, 1);
-        estavel = all(real(pole(T_mf)) < -1e-4);
-        if ~isnan(pm) && pm >= pm_alvo && estavel
-            break;
+function val = err_lgr(L, k, criterio, alvo)
+    p = pole(feedback(L, k));
+    if strcmp(criterio, 'zeta')
+        pc = p(imag(p) > 1e-6);
+        if isempty(pc)
+            val = NaN;
+            return;
         end
-        kp = kp * 0.85;
-        ki = ki * 0.85;
+        [~, idx] = max(abs(pc));
+        val = -real(pc(idx)) / abs(pc(idx)) - alvo;
+    else
+        pr = real(p(abs(imag(p)) < 1e-6));
+        if isempty(pr)
+            val = NaN;
+            return;
+        end
+        val = min(pr) - alvo;
     end
-    C_pi = pid(kp, ki, 0, 20);
-    T_mf = feedback(C_pi * G_planta, 1);
 end
