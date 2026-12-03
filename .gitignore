@@ -10,7 +10,7 @@ Arduino/HIL_simulink/manobras_hil_v1.png
 # MATLAB
 *.asv
 *.m~
-
+*.docx
 # MATLAB version backups
 *.slx.r20*
 
