@@ -1,6 +1,6 @@
 %% trim_analitico.m - Trimagem analitica (VT0 = 15 m/s e H0 = 100 m)
 %clear; clc;
-
+% não está funcionando...
 % Condicao de voo e constantes
 VT0 = 15;
 H0 = 100;
