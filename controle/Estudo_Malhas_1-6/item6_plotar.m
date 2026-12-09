@@ -39,6 +39,15 @@ title('Erro de Rolamento (deg)'); xlabel('Tempo (s)'); ylabel('\Delta \phi (deg)
 subplot(3,2,5); plot(t, psi_n - psi_l, 'k', 'LineWidth', 1.3);
 title('Erro de Guinada (deg)'); xlabel('Tempo (s)'); ylabel('\Delta \psi (deg)'); grid on;
 
+fprintf('\n--- RESUMO ITEM 6 (PIPER 1/6: NAO LINEAR vs LINEAR) ---\n');
+fprintf('%-14s | %10s | %10s | %10s | %12s\n', 'Variavel', 'Inicial', 'Final NL', 'Final Lin', 'Max|NL-Lin|');
+fprintf('-------------------------------------------------------------------\n');
+fprintf('%-14s | %10.2f | %10.2f | %10.2f | %12.3f\n', 'H (m)',       H_n(1),   H_n(end),   H_l(end),   max(abs(H_n - H_l)));
+fprintf('%-14s | %10.2f | %10.2f | %10.2f | %12.3f\n', 'VT (m/s)',    VT_n(1),  VT_n(end),  VT_l(end),  max(abs(VT_n - VT_l)));
+fprintf('%-14s | %10.2f | %10.2f | %10.2f | %12.3f\n', 'theta (deg)', th_n(1),  th_n(end),  th_l(end),  max(abs(th_n - th_l)));
+fprintf('%-14s | %10.2f | %10.2f | %10.2f | %12.3f\n', 'phi (deg)',   phi_n(1), phi_n(end), phi_l(end), max(abs(phi_n - phi_l)));
+fprintf('%-14s | %10.2f | %10.2f | %10.2f | %12.3f\n', 'psi (deg)',   psi_n(1), psi_n(end), psi_l(end), max(abs(psi_n - psi_l)));
+
 save('dados_item6_piper16.mat', 't', 'H_n', 'H_l', 'VT_n', 'VT_l', 'th_n', 'th_l', 'phi_n', 'phi_l', 'psi_n', 'psi_l');
 disp('Graficos do Piper 1/6 gerados e dados salvos em dados_item6_piper16.mat!');
 

@@ -1,16 +1,34 @@
 %% trim_numerico_matlabfcn.m - Trim e Linearizacao do Piper 1/6 (VT0 = 15 m/s, H0 = 100 m)
-%% 0. PARAMETROS FUNDAMENTAIS (Piper 1/6 - Sato_longitudinal_Piper_1_6.mat + equilibrium.m)
-% Carrega par_gen, par_aero e par_prop do modelo 1/6 (modelos/Nao Linear) sem alterar o arquivo .mat
-load(fullfile('modelos', 'Não Linear', 'Sato_longitudinal_Piper_1_6.mat'));
+%% 0. PARAMETROS FUNDAMENTAIS (Estudo_Malhas_1-6/Sato_longitudinal_Piper_1_6.mat + fallback CL/CD)
+% Carrega os parametros atualizados da pasta Estudo_Malhas_1-6 e complementa apenas CL/CD ausentes
+S_atual = load(fullfile('controle', 'Estudo_Malhas_1-6', 'Sato_longitudinal_Piper_1_6.mat'));
+S_base  = load(fullfile('modelos', 'Não Linear', 'Sato_longitudinal_Piper_1_6.mat'));
 
-% Conversao dos coeficientes de controle latero-direcionais de /deg para /rad (x 180/pi)
-fator_deg_para_rad = 180 / pi;
-par_aero.CY.ca = par_aero.CY.ca * fator_deg_para_rad;
-par_aero.CY.cr = par_aero.CY.cr * fator_deg_para_rad;
-par_aero.Cl.ca = par_aero.Cl.ca * fator_deg_para_rad;
-par_aero.Cl.cr = par_aero.Cl.cr * fator_deg_para_rad;
-par_aero.Cn.ca = par_aero.Cn.ca * fator_deg_para_rad;
-par_aero.Cn.cr = par_aero.Cn.cr * fator_deg_para_rad;
+par_gen  = S_atual.par_gen;
+par_prop = S_atual.par_prop;
+par_aero = S_atual.par_aero;
+
+% Complemento de CL e CD (necessarios para sustentacao/arrasto em aerodynamics.m e sfunction_piper.m)
+if ~isfield(par_aero, 'CL'), par_aero.CL = S_base.par_aero.CL; end
+if ~isfield(par_aero, 'CD'), par_aero.CD = S_base.par_aero.CD; end
+
+% Mapeamento de aliases para compatibilidade com aerodynamics.m (zero->null, de->ce, da->ca, dr->cr)
+% Coeficientes ja estao por radiano (sem multiplicacao por 180/pi).
+if isfield(par_aero.Cm, 'zero') && ~isfield(par_aero.Cm, 'null')
+    par_aero.Cm.null = par_aero.Cm.zero;
+end
+if isfield(par_aero.Cm, 'de') && ~isfield(par_aero.Cm, 'ce')
+    par_aero.Cm.ce = par_aero.Cm.de;
+end
+for grp = {'CY', 'Cl', 'Cn'}
+    g_name = grp{1};
+    if isfield(par_aero.(g_name), 'da') && ~isfield(par_aero.(g_name), 'ca')
+        par_aero.(g_name).ca = par_aero.(g_name).da;
+    end
+    if isfield(par_aero.(g_name), 'dr') && ~isfield(par_aero.(g_name), 'cr')
+        par_aero.(g_name).cr = par_aero.(g_name).dr;
+    end
+end
 
 % Le condicao de voo (VT0, H0) e referencia (Xe_eq_ref, Ue_eq_ref) de equilibrium.m
 equilibrium;
@@ -68,3 +86,7 @@ D_lat = D_full(idy_lat, idu_lat);
 fprintf('=== PIPER 1/6: EQUILIBRIO FSOLVE (VT0=%.1f m/s, H0=%.1f m) ===\n', VT0, H0);
 fprintf('u0=%.4f | w0=%.4f | alpha0=theta0=%.5f rad (%.2f deg) | Pi0=%.5f | de0=%.5f rad\n', ...
     u0, w0, alpha0, rad2deg(alpha0), Pi0, de0);
+disp('=== MATRIZES LONGITUDINAIS (PIPER 1/6) ===');
+A_long, B_long
+disp('=== MATRIZES LATERO-DIRECIONAIS (PIPER 1/6) ===');
+A_lat, B_lat

@@ -14,8 +14,8 @@ tau_w          = 1.0;          % Constante de tempo do filtro washout [s] (Eq. 4
 wc_theta = 1.88;  PM_theta = 59;   % Arfagem    theta_ref -> delta_e (Sec. 4.1.1)
 wc_vel   = 0.673; PM_vel   = 60;   % Velocidade VT_ref -> delta_T     (Sec. 4.1.2)
 wc_alt   = 0.396; PM_alt   = 55;   % Altitude   H_ref -> theta_ref     (Sec. 4.1.3)
-wc_phi   = 1.394; PM_phi   = 72;   % Rolamento  phi_ref -> delta_a     (Sec. 4.2.2)
-ts_psi   = 32.5;                   % Tempo de acomodacao desejado da guinada [s] (Sec. 4.2.3)
+wc_phi   = 0.45;  PM_phi   = 65;   % Rolamento  phi_ref -> delta_a (reduzida pelo par de zeros em 0.775 rad/s e polo espiral +0.145 rad/s)
+ts_psi   = 150;                    % Tempo de acomodacao da guinada [s] (limitado pelo zero RHP em +0.196 rad/s devido a Cn_da = -0.0432)
 
 %% 1. PLANTA E ANALISE DE ESTABILIDADE EM MALHA ABERTA
 matrizes_malhas; % Carrega A_long, B_long, C_long, D_long, A_lat, B_lat, C_lat, D_lat, Xe, Ue, par_*
@@ -34,17 +34,22 @@ G_long = ss(A_long, B_long, C_long, D_long);
 
 % 2.1 SAS de Arfagem (q -> de): regra automatica MIL-F-8785C Nivel 1
 p_long_ab = eig(A_long(1:4, 1:4));
-[~, ord_sp] = sort(abs(p_long_ab), 'descend');
-p_sp = p_long_ab(ord_sp(1:2));
-wn_sp_ab = sqrt(real(p_sp(1) * p_sp(2)));
-zeta_sp_ab = -real(p_sp(1) + p_sp(2)) / (2 * wn_sp_ab);
-
-if zeta_sp_ab >= zeta_sp_nivel1(1) && zeta_sp_ab <= zeta_sp_nivel1(2)
+pc_long_ab = p_long_ab(abs(imag(p_long_ab)) > 1e-2);
+if isempty(pc_long_ab)
     Kq = 0;
-    fprintf('\n[SAS Arfagem] Periodo curto aberto ja esta no Nivel 1 (zeta_eq = %.3f em [%.2f, %.2f]) -> Kq = 0.\n', ...
-        zeta_sp_ab, zeta_sp_nivel1(1), zeta_sp_nivel1(2));
+    fprintf('\n[SAS Arfagem] Malha aberta sem par complexo conjugado de periodo curto (Cm_alpha = 0, polos reais) -> Kq = 0.\n');
 else
-    Kq = ganho_lgr(G_long(3, 2), 'zeta', zeta_sp_alvo, -sign(B_long(3, 2)));
+    [~, ord_sp] = sort(abs(p_long_ab), 'descend');
+    p_sp = p_long_ab(ord_sp(1:2));
+    wn_sp_ab = sqrt(real(p_sp(1) * p_sp(2)));
+    zeta_sp_ab = -real(p_sp(1) + p_sp(2)) / (2 * wn_sp_ab);
+    if zeta_sp_ab >= zeta_sp_nivel1(1) && zeta_sp_ab <= zeta_sp_nivel1(2)
+        Kq = 0;
+        fprintf('\n[SAS Arfagem] Periodo curto aberto ja esta no Nivel 1 (zeta_eq = %.3f em [%.2f, %.2f]) -> Kq = 0.\n', ...
+            zeta_sp_ab, zeta_sp_nivel1(1), zeta_sp_nivel1(2));
+    else
+        Kq = ganho_lgr(G_long(3, 2), 'zeta', zeta_sp_alvo, 0);
+    end
 end
 G_long_sas = feedback(G_long, [0 0 0 0 0; 0 0 Kq 0 0]);
 
@@ -66,8 +71,8 @@ G_long_cl = feedback(G_long_th * blkdiag(C_vel, C_alt), [1 0 0 0 0; 0 0 0 0 1]);
 G_lat = ss(A_lat, B_lat, C_lat, D_lat);
 
 % 3.1 SAS de Rolamento (p -> da) + Yaw Damper com Washout (r -> dr)
-% Sinal de busca LGR: -sign(B_lat(2,1)) move polo de rolamento para direita; +sign(B_lat(3,2)) aumenta zeta_dr
-Kp_sas = ganho_lgr(G_lat(2, 1), 'polo_real', polo_roll_alvo, -sign(B_lat(2, 1)));
+% Busca bilateral (sinal_busca = 0) para atender tanto polos de rolamento mais rapidos quanto mais lentos que polo_roll_alvo
+Kp_sas = ganho_lgr(G_lat(2, 1), 'polo_real', polo_roll_alvo, 0);
 G_lat_p = feedback(G_lat, [0 Kp_sas 0 0 0; 0 0 0 0 0]);
 
 Gw = tau_w * s / (tau_w * s + 1);
@@ -112,18 +117,24 @@ fprintf('Maior parte real latero-direcional (MIMO): %+.4f\n', max(real(pole(G_la
 
 %% FUNCAO LOCAL: SINTONIA DE GANHO VIA LGR (CONVENCAO feedback(L, K))
 function K = ganho_lgr(L, criterio, alvo, sinal_busca)
-    Kg = sinal_busca * logspace(-4, 1, 4000);
-    e = arrayfun(@(k) err_lgr(L, k, criterio, alvo), Kg);
-
+    if sinal_busca == 0
+        sinais = [1, -1];
+    else
+        sinais = sinal_busca;
+    end
     raizes = [];
-    for i = 1:(numel(Kg) - 1)
-        if isfinite(e(i)) && isfinite(e(i+1)) && (e(i) * e(i+1) <= 0)
-            try
-                kr = fzero(@(k) err_lgr(L, k, criterio, alvo), [Kg(i), Kg(i+1)]);
-                if isfinite(kr)
-                    raizes(end+1) = kr; %#ok<AGROW>
+    for sgn = sinais
+        Kg = sgn * logspace(-4, 1, 4000);
+        e = arrayfun(@(k) err_lgr(L, k, criterio, alvo), Kg);
+        for i = 1:(numel(Kg) - 1)
+            if isfinite(e(i)) && isfinite(e(i+1)) && (e(i) * e(i+1) <= 0)
+                try
+                    kr = fzero(@(k) err_lgr(L, k, criterio, alvo), [Kg(i), Kg(i+1)]);
+                    if isfinite(kr)
+                        raizes(end+1) = kr; %#ok<AGROW>
+                    end
+                catch
                 end
-            catch
             end
         end
     end

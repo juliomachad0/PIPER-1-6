@@ -12,12 +12,14 @@ Ye_long = [VT0; alpha0; 0; theta0; H0];
 Ye_lat  = [0; 0; 0; 0; 0];
 
 %% 2. AUTOVALORES, AUTOVETORES E TEMPOS DE SIMULACAO DOS MODOS NATURAIS
-% Ordena longitudinais por frequencia |lam| decrescente (funciona para SP complexo ou real/superamortecido)
+% Ordena longitudinais nao-nulos por |lam| decrescente (evita polo neutro ~0 quando Cm_alpha = 0)
 [V_long, Lam_long] = eig(A_long(1:4, 1:4));
 lam_long = diag(Lam_long);
-[~, ord_long] = sort(abs(lam_long), 'descend');
-lam_sp = lam_long(ord_long(1));   v_sp = real(V_long(:, ord_long(1)));   % Short Period (mais rapido)
-lam_ph = lam_long(ord_long(end)); v_ph = real(V_long(:, ord_long(end))); % Fugoide (mais lento)
+idx_nz = find(abs(lam_long) > 1e-4);
+[~, ord_nz] = sort(abs(lam_long(idx_nz)), 'descend');
+ord_long = idx_nz(ord_nz);
+lam_sp = lam_long(ord_long(1));   v_sp = real(V_long(:, ord_long(1)));   % Short Period / subs. arfagem (mais rapido)
+lam_ph = lam_long(ord_long(end)); v_ph = real(V_long(:, ord_long(end))); % Fugoide / subs. velocidade (mais lento nao-nulo)
 
 [V_lat, Lam_lat] = eig(A_lat(1:4, 1:4));
 lam_lat = diag(Lam_lat);
@@ -48,12 +50,15 @@ for i = 1:5
         T_osc = 0;
     end
 
-    if sigma < 0
+    if sigma < -1e-4
         param_tempo = 1 / abs(sigma);
-        t_sim = max(n_tau_estavel * param_tempo, n_ciclos_osc * T_osc);
+        t_sim = min(max(n_tau_estavel * param_tempo, n_ciclos_osc * T_osc), 60);
+    elseif sigma > 1e-4
+        param_tempo = log(2) / sigma;
+        t_sim = min(fator_t2_instavel * param_tempo, 60);
     else
-        param_tempo = log(2) / max(sigma, eps);
-        t_sim = fator_t2_instavel * param_tempo;
+        param_tempo = Inf;
+        t_sim = 20;
     end
     tempos_sim(i) = t_sim;
 
