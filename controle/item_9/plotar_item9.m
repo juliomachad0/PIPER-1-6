@@ -47,6 +47,7 @@ xlabel('Leste x_E (m)'); ylabel('Norte x_N (m)'); zlabel('Altitude H (m)');
 title('Trajetoria 3D da Missao (Piper 1/6)');
 legend('Trajetoria 3D', 'Waypoints', 'Inicio', 'Location', 'best');
 grid on; view(35, 25);
+%axis equal;
 
 %% FIGURA 2: VARIAVEIS DE VOO (H, VT, THETA, PHI, PSI)
 figure('Name', 'Item 9 - Variaveis de Voo do Piloto Automatico', 'Position', [100 80 1150 680]);

@@ -505,3 +505,18 @@ Este README foi atualizado com base no relatório automático `relatorio_reposit
 Esse gerador pode ser utilizado como input para LLMs, contribuindo para dar contexto ao desenvolvimento e também para
 atualizar informações (por exemplo a contagem de arquivos no inicio) ou ter visão geral. É possível, no
 main do script, selecionar quais pastas do repositório incluir ou não no relatório.
+
+
+---
+
+## Trabalho 2º Bimestre (EA-291) — Piper 1/4 (Validação) e Piper 1/6 (Aplicação, HIL e PA)
+
+O desenvolvimento completo do Trabalho 2 (documentado em [`docs/Relatorio_Trabalho2_EA291_2026.docx`](docs/Relatorio_Trabalho2_EA291_2026.docx)) é centralizado pelo inicializador [`inicializar_trabalho_2_26-2.m`](inicializar_trabalho_2_26-2.m) na raiz do repositório (execute pelo botão **Run / F5** no Editor do MATLAB, descomentando um item por vez).
+
+Instruções detalhadas de configuração, execução e exemplos para cada etapa estão disponíveis nos arquivos abaixo:
+
+- **Partes 1 e 2 (Piper 1/4 — Itens 1 a 6, validação Marcelo H. Santos):** [`controle/Estudo_Malhas/README_trabalho2_Estudo_Malhas.md`](controle/Estudo_Malhas/README_trabalho2_Estudo_Malhas.md)
+- **Parte 3 (Piper 1/6 — Itens 1 a 6 e comparação 1/6 vs. 1/4):** [`controle/Estudo_Malhas_1-6/README_trabalho2_Estudo_Malhas_1_6.md`](controle/Estudo_Malhas_1-6/README_trabalho2_Estudo_Malhas_1_6.md)
+- **Parte 4 — Item 7 (Acoplamentos entre movimentos / Bittar):** [`controle/item_7/README_trabalho2_item7.md`](controle/item_7/README_trabalho2_item7.md)
+- **Parte 4 — Item 8 (Controle embarcado no ESP32-S3 e simulação HIL):** [`controle/item_8/README_trabalho2_item8.md`](controle/item_8/README_trabalho2_item8.md)
+- **Parte 4 — Item 9 (Piloto Automático completo com waypoints):** [`controle/item_9/README_trabalho2_item9.md`](controle/item_9/README_trabalho2_item9.md)
