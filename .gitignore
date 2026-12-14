@@ -32,6 +32,11 @@ Thumbs.db
 !/config.m
 !/gerar_relatorio_repositorio.py
 !/relatorio_repositorio.pdf
+!/inicializar_trabalho_2_26_2.m
+!/inicializar_trabalho_3_26_2.m
+!/requirements.txt
+!/docs/Relatorio_Trabalho2_EA291_2026.docx
+!/docs/Relatorio_Trabalho3_EA291_2026.docx
 # Pastas ignoradas
 DH/
 teste/
