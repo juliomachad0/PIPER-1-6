@@ -32,8 +32,8 @@ plotar_e_salvar_t3_item1;
 close all;
 
 % --- Carrega e compara os dois modos ---
-D0 = load(fullfile(pasta_t3, sprintf('dados_t3_item1_m%d_loiter0_PA_matlab.mat', missao_t3)));
-D1 = load(fullfile(pasta_t3, sprintf('dados_t3_item1_m%d_loiter1_PA_matlab.mat', missao_t3)));
+D0 = load(fullfile(pasta_t3, sprintf('dados_t3_xplane_m%d_loiter0_PA_matlab.mat', missao_t3)));
+D1 = load(fullfile(pasta_t3, sprintf('dados_t3_xplane_m%d_loiter1_PA_matlab.mat', missao_t3)));
 
 fig = figure('Name', 'T3 Item 1.2 - Comparacao de Estrategias de Loiter no Ultimo WP', ...
     'Position', [70 70 1320 680]);
