@@ -520,3 +520,12 @@ Instruções detalhadas de configuração, execução e exemplos para cada etapa
 - **Parte 4 — Item 7 (Acoplamentos entre movimentos / Bittar):** [`controle/item_7/README_trabalho2_item7.md`](controle/item_7/README_trabalho2_item7.md)
 - **Parte 4 — Item 8 (Controle embarcado no ESP32-S3 e simulação HIL):** [`controle/item_8/README_trabalho2_item8.md`](controle/item_8/README_trabalho2_item8.md)
 - **Parte 4 — Item 9 (Piloto Automático completo com waypoints):** [`controle/item_9/README_trabalho2_item9.md`](controle/item_9/README_trabalho2_item9.md)
+
+---
+
+## Trabalho Final / Trabalho 3 (EA-291) — PA Completo Embarcado (ESP32-S3), ARI, Loiter e Simulação HIL no X-Plane
+
+O desenvolvimento completo do Trabalho 3 (documentado em [`docs/Relatorio_Trabalho3_EA291_2026.docx`](docs/Relatorio_Trabalho3_EA291_2026.docx)) está dividido em duas frentes independentes, cada uma com seu próprio inicializador na raiz, interface gráfica de waypoints e firmware dedicado:
+
+- **Item 1 (PA Completo no ESP32-S3 + ARI + Estudo de Loiter no MNL 6-DOF):** execute [`inicializar_trabalho_3_26_2.m`](inicializar_trabalho_3_26_2.m) (F5) — instruções detalhadas em [`HIL/26_2_Trabalho_3/README_trabalho3_item1.md`](HIL/26_2_Trabalho_3/README_trabalho3_item1.md)
+- **Item 2 (Três Missões no X-Plane — PA MATLAB vs. PA HIL no ESP32-S3):** execute [`inicializar_trabalho_3_XPlane_26_2.m`](inicializar_trabalho_3_XPlane_26_2.m) (F5) — instruções detalhadas em [`HIL/26_2_Trabalho_3_XPlane/README_trabalho3_item2_xplane.md`](HIL/26_2_Trabalho_3_XPlane/README_trabalho3_item2_xplane.md)
